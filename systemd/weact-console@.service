@@ -1,0 +1,11 @@
+[Unit]
+Description=WeAct USB Console (%I)
+After=dev-%i.device
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/weact-console --device /dev/%I --config /etc/weact-console
+KillMode=control-group
+TimeoutStopSec=3
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,3 @@
+# The console self-terminates when its serial device disappears. This short
+# helper only backgrounds it; udev never waits for the console process.
+ACTION=="add", SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="fe0c", RUN+="/usr/local/libexec/weact-console-udev-start /dev/%k"

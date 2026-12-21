@@ -1,0 +1,3 @@
+# Start the console when the WeAct FS V1 USB display (or a compatible device
+# using the same USB IDs) appears as a tty device.
+ACTION=="add", SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="fe0c", TAG+="systemd", ENV{SYSTEMD_WANTS}+="weact-console@%k.service"

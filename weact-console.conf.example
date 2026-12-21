@@ -1,0 +1,19 @@
+# WeAct Console options. One option (or option/value pair) per line.
+# Everything after '#' is a comment. Quote values containing spaces.
+
+--rotate=false
+--fontsize 10
+--brightness 35
+--scrollback 512
+--fg 00FF00
+--bg 000000
+
+# Capture every detected keyboard by default.
+# To capture only one or more devices, repeat the option:
+# --keyboard /dev/input/by-id/usb-Example-event-kbd
+# --keyboard /dev/input/by-id/another-keyboard-event-kbd
+# To keep all keyboards available to the desktop:
+# --keyboard=none
+
+# Example command for a permanent display-only monitor:
+# -c '/usr/local/share/weact-console/sysmon.sh'

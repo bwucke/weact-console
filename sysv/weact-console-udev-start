@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+PROGRAM=/usr/local/bin/weact-console
+CONFIG=/etc/weact-console
+DEVICE=${1:?Missing display device path}
+DEVICE_NAME=$(basename "$DEVICE")
+PIDFILE="/run/weact-console-${DEVICE_NAME}.pid"
+
+if [ ! -x "$PROGRAM" ]; then
+    exit 1
+fi
+
+# A quick replug can generate a new add event before the old process has
+# noticed that its former tty descriptor vanished. Replace that stale session.
+if [ -r "$PIDFILE" ]; then
+    start-stop-daemon --stop --quiet --pidfile "$PIDFILE" --exec "$PROGRAM" --retry=TERM/1/KILL 2>/dev/null || true
+    rm -f "$PIDFILE"
+fi
+
+start-stop-daemon --start --quiet --background --make-pidfile \
+    --pidfile "$PIDFILE" --exec "$PROGRAM" -- \
+    --device "$DEVICE" --config "$CONFIG"
