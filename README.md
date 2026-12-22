@@ -28,14 +28,34 @@ Run with whatever options you put in the config file.
 
 # Automatic mode
 
-Run `./install.sh`
+Enable:
+```sh
+sudo /usr/local/share/weact-console/enable-udev.sh
+```
 
-This hooks the console into udev event system, and systemd or sysvinit system.
+Disable:
+```sh
+sudo /usr/local/share/weact-console/disable-udev.sh
+```
+
+This hooks the console into udev event system, and systemd or SysVInit system.
 
 From then on, weact-console starts up as soon as you plug it in, using whatever config you put in `/etc/weact-console` Unplug to stop it. This is what you'll want to install on the headless devices.
 
-By default, the shell is started using the selected account's login shell. When run without privileges, it runs as the invoking user.
+Installing through `./install.sh` enables automatic mode. Run the disable script after install if you want it disabled.
 
+## Installation
+
+On Debian, Ubuntu, Linux Mint and derivatives:
+
+```sh
+git clone https://github.com/bwucke/weact-console.git
+cd weact-console
+sudo apt install build-essential pkg-config libudev-dev libfreetype-dev libpam0g-dev fonts-dejavu-core
+sudo ./install
+```
+
+You can run `make` instead of `./install.sh` to build without installing the files.
 
 ## Keyboard controls
 
@@ -51,15 +71,6 @@ By default, all detected keyboards are grabbed with `EVIOCGRAB`, including built
 With `--keyboard=none`, no evdev devices are opened or grabbed. This mode does not require root for keyboard handling. This is useful for a display-only command such as the included resource monitor. Without `-c`, an interactive prompt is still started, but the host keyboard remains available to the desktop.
 
 The key map uses Linux evdev key codes and assumes a US physical layout with Polish programmer's layout conventions for AltGr. It does not read the active XKB layout from the graphical session; other layouts may need changes in `src/keyboard.cpp`.
-
-## Build
-
-On Debian, Ubuntu, Linux Mint and derivatives:
-
-```sh
-sudo apt install build-essential pkg-config libudev-dev libfreetype-dev libpam0g-dev fonts-dejavu-core
-make
-```
 
 
 ## Command-line options
@@ -151,6 +162,14 @@ Example `/etc/weact-console`:
 
 The installer creates `/etc/weact-console` only when it does not already exist. Reinstalling does not overwrite local configuration; uninstalling preserves it. It installs `/etc/pam.d/weact-console`; adapt this file to the host distribution's PAM policy if needed.
 
+
+## Login
+
+`--login` prompts for a username and password and authenticates through PAM using the `weact-console` service. The default PAM file installed by the project uses Debian/Ubuntu `common-auth`, `common-account` and `common-session` stacks. Other distributions may need a locally adapted `/etc/pam.d/weact-console`.
+
+`--login` requires root and cannot be combined with `--user` or `-c`. Without `--login`, the shell runs as the invoking user unless `--user` selects another account (which requires sufficient privilege to change identity).
+
+
 ## Included resource monitor
 
 The installer places `sysmon.sh` at `/usr/local/share/weact-console/sysmon.sh`. It displays CPU, RAM, swap, root filesystem usage, network throughput, load average, temperature and uptime.
@@ -205,15 +224,6 @@ sudo ./uninstall.sh
 
 The uninstaller deliberately preserves `/etc/weact-console`.
 
-Automatic udev startup is enabled after installation. To disable or re-enable it, run the installed helper scripts (they must be invoked as root):
-
-```sh
-sudo /usr/local/share/weact-console/disable-udev.sh
-sudo /usr/local/share/weact-console/enable-udev.sh
-```
-
-Disabling autostart does not stop a console that is already running. Reconnect the display after enabling autostart.
-
 ## Project layout
 
 - `src/` — C++ source and header files (`main.cpp`, `lcd.cpp`, `keyboard.cpp`, `pty.cpp` and their headers).
@@ -240,9 +250,3 @@ Bartosz Wucke
 
 Project mostly vibe coded with ChatGPT.
 
-
-## Login
-
-`--login` prompts for a username and password and authenticates through PAM using the `weact-console` service. The default PAM file installed by the project uses Debian/Ubuntu `common-auth`, `common-account` and `common-session` stacks. Other distributions may need a locally adapted `/etc/pam.d/weact-console`.
-
-`--login` requires root and cannot be combined with `--user` or `-c`. Without `--login`, the shell runs as the invoking user unless `--user` selects another account (which requires sufficient privilege to change identity).
