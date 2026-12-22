@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.2
+
+- Added configurable startup text through `--issue`, including literal `\n` line breaks and an empty value to suppress it.
+- Restored the Ctrl+Home/Ctrl+End shortcut hint in the default startup message.
+- Fixed inherited keyboard device descriptors in the PAM login child so releasing keyboard grabs also returns input to the desktop.
+- Explicitly issue `EVIOCGRAB(0)` when releasing captured keyboards.
+- Aggregated permission-denied warnings during automatic keyboard discovery.
+- Reorganized source files under `src/` and support resources under `share/`; kept `screen.jpg` and the existing config example in the project root.
+- Added `enable-udev.sh` and `disable-udev.sh` helpers for toggling automatic startup.
+
+## 1.3.0
+
+- Added `--login` with PAM authentication and session handling.
+- Simplified command-line options: `--rotate` is a one-way flag; removed boolean rotate forms and keyboard compatibility aliases.
+- Keyboard capture is optional without root. Permission failures are warnings and do not prevent the console from starting.
+- `--keyboard=none` skips evdev initialization entirely.
+- Updated installation dependencies, PAM service configuration and documentation.
+
+
 ## 1.2.0
 
 - Added recursive `--config PATH` parsing directly to the executable; removed the external wrapper concept.

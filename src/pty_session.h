@@ -11,6 +11,7 @@ struct PtyOptions {
     std::string user;
     std::string command;
     bool runCommand = false;
+    bool login = false;
 };
 
 class PtySession {

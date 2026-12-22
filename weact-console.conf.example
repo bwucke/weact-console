@@ -1,7 +1,13 @@
 # WeAct Console options. One option (or option/value pair) per line.
 # Everything after '#' is a comment. Quote values containing spaces.
+#
+# Authenticate interactively with PAM instead of starting the default shell directly:
+# --login
+# Startup message; \n inserts a line break. Use "" to suppress the message:
+# --issue "WeAct Console\n"
+# Rotate 180 degrees
+# --rotate
 
---rotate=false
 --fontsize 10
 --brightness 35
 --scrollback 512

@@ -56,13 +56,12 @@ Lcd::Lcd(int serialFd, const LcdOptions& options)
 int Lcd::columns() const { return columns_; }
 int Lcd::rows() const { return rows_; }
 
-void Lcd::showStartupMessage()
+void Lcd::showStartupMessage(const std::string& message)
 {
-    static const char message[] =
-        "Shift+PgUp/PgDn - scroll\r\n"
-        "Ctrl+Shift+End - unlock\r\n";
-    feed(reinterpret_cast<const uint8_t*>(message), sizeof(message) - 1);
-    flush();
+    if (!message.empty()) {
+        feed(reinterpret_cast<const uint8_t*>(message.data()), message.size());
+        flush();
+    }
 }
 
 Lcd::~Lcd()

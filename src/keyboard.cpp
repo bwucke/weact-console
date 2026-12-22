@@ -55,7 +55,8 @@ KeyboardManager::KeyboardManager(int displayRows, bool autoDetect,
     for (const std::string& path : requestedPaths) {
         char* resolved = realpath(path.c_str(), nullptr);
         if (resolved == nullptr) {
-            throw std::runtime_error("Cannot resolve keyboard device " + path + ": " + std::strerror(errno));
+            std::cerr << "Warning: cannot resolve keyboard device " << path << ": " << std::strerror(errno) << " (are you root?)\n";
+            continue;
         }
         std::free(resolved);
         requestedPaths_.insert(path);
@@ -84,6 +85,11 @@ KeyboardManager::KeyboardManager(int displayRows, bool autoDetect,
 
     try {
         enumerateExisting();
+        if (permissionDeniedCount_ > 0) {
+            std::cerr << "Warning: permission denied for " << permissionDeniedCount_
+                      << " keyboard device(s); keyboard capture may require root. Example: "
+                      << firstPermissionDeniedPath_ << '\n';
+        }
         if (!autoDetect_) {
             for (const std::string& requestedPath : requestedPaths_) {
                 bool found = false;
@@ -100,7 +106,7 @@ KeyboardManager::KeyboardManager(int displayRows, bool autoDetect,
                     }
                 }
                 if (!found) {
-                    throw std::runtime_error("Requested keyboard was not found or could not be grabbed: " + requestedPath);
+                    std::cerr << "Warning: requested keyboard unavailable: " << requestedPath << " (are you root?)\n";
                 }
             }
         }
@@ -286,6 +292,17 @@ bool KeyboardManager::openAndGrab(const std::string& syspath, const std::string&
 
     int fd = ::open(devnode.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
+        if (errno == EACCES || errno == EPERM) {
+            if (autoDetect_) {
+                ++permissionDeniedCount_;
+                if (firstPermissionDeniedPath_.empty()) {
+                    firstPermissionDeniedPath_ = devnode;
+                }
+            } else {
+                std::cerr << "Warning: cannot open keyboard " << devnode << ": "
+                          << std::strerror(errno) << " (are you root?)\n";
+            }
+        }
         return false;
     }
     if (!isKeyboard(fd)) {
@@ -293,7 +310,20 @@ bool KeyboardManager::openAndGrab(const std::string& syspath, const std::string&
         return false;
     }
     if (ioctl(fd, EVIOCGRAB, 1) < 0) {
-        std::cerr << "Cannot grab keyboard " << devnode << ": " << std::strerror(errno) << '\n';
+        if (errno == EACCES || errno == EPERM) {
+            if (autoDetect_) {
+                ++permissionDeniedCount_;
+                if (firstPermissionDeniedPath_.empty()) {
+                    firstPermissionDeniedPath_ = devnode;
+                }
+            } else {
+                std::cerr << "Warning: cannot grab keyboard " << devnode << ": "
+                          << std::strerror(errno) << " (are you root?)\n";
+            }
+        } else {
+            std::cerr << "Warning: cannot grab keyboard " << devnode << ": "
+                      << std::strerror(errno) << '\n';
+        }
         ::close(fd);
         return false;
     }
@@ -322,7 +352,8 @@ void KeyboardManager::closeDevice(int fd)
             ++held;
         }
     }
-    ::close(fd); // Closing the fd releases EVIOCGRAB as well.
+    ioctl(fd, EVIOCGRAB, 0);
+    ::close(fd); // Explicitly ungrab; the PTY child may have inherited this open file description.
     devices_.erase(iterator);
 
     const unsigned short modifierCodes[] = {

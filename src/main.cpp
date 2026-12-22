@@ -1,6 +1,6 @@
 #include "keyboard.h"
 #include "lcd.h"
-#include "pty.h"
+#include "pty_session.h"
 
 #include <algorithm>
 #include <atomic>
@@ -212,7 +212,9 @@ struct Options {
     std::string device;
     std::string user;
     std::string command;
+    std::string issue;
     bool runCommand = false;
+    bool login = false;
     bool rotate = false;
     int fontSize = 10;
     int brightness = 35;
@@ -230,9 +232,11 @@ void printUsage(const char* program)
               << "Usage: " << program << " [options]\n\n"
               << "Options:\n"
               << "  --config PATH        Read additional options from PATH (recursive includes allowed)\n"
-              << "  --user USER          Run the shell/command as USER (main process stays root)\n"
+              << "  --user USER          Run the shell/command as USER\n"
+              << "  --login              Authenticate a user with PAM before starting a shell\n"
+              << "  --issue TEXT         Startup message; use \\n for line breaks, empty text disables it\n"
               << "  -c COMMAND           Run COMMAND using USER's shell instead of an interactive shell\n"
-              << "  --rotate[=true|false] Rotate output by 180 degrees (default: false)\n"
+              << "  --rotate              Rotate output by 180 degrees\n"
               << "  --fontsize PIXELS    Font pixel height (5..24, default: 10)\n"
               << "  --brightness LEVEL   Display brightness (0..100, default: 35)\n"
               << "  --scrollback LINES   Number of saved lines (default: 512)\n"
@@ -240,7 +244,7 @@ void printUsage(const char* program)
               << "  --bg RRGGBB          Background colour (default: 000000)\n"
               << "  --device PATH        Explicit tty path; USB VID:PID is still verified\n"
               << "  --keyboard PATH      Grab this keyboard; repeat for more devices (PATH or =PATH)\n"
-              << "  --keyboard=auto      Grab all detected keyboards (default)\n"
+
               << "  --keyboard=none      Do not capture any keyboard\n"
               << "  -h, --help           Show this help\n"
               << "  --version            Show version\n\n"
@@ -309,6 +313,9 @@ std::vector<std::string> readConfigArguments(const std::string& path)
 
     for (char character : contents) {
         if (escaped) {
+            if (character == 'n') {
+                current.push_back('\\');
+            }
             current.push_back(character);
             tokenStarted = true;
             escaped = false;
@@ -357,6 +364,10 @@ void mergeOptions(Options& destination, const Options& source)
             destination.device = source.device;
         } else if (name == "user") {
             destination.user = source.user;
+        } else if (name == "login") {
+            destination.login = source.login;
+        } else if (name == "issue") {
+            destination.issue = source.issue;
         } else if (name == "command") {
             destination.command = source.command;
             destination.runCommand = source.runCommand;
@@ -396,7 +407,7 @@ Options parseOptions(int argc, char** argv)
             printUsage(argv[0]);
             std::exit(0);
         } else if (argument == "--version") {
-            std::cout << "weact-console 1.2.0\n";
+            std::cout << "weact-console 1.3.2\n";
             std::exit(0);
         } else if (argument == "--config" || argument.rfind("--config=", 0) == 0) {
             std::string configPath = argument == "--config" ? value() : argument.substr(9);
@@ -415,21 +426,18 @@ Options parseOptions(int argc, char** argv)
         } else if (argument == "--user") {
             options.user = value();
             options.specified.insert("user");
+        } else if (argument == "--login") {
+            options.login = true;
+            options.specified.insert("login");
+        } else if (argument == "--issue") {
+            options.issue = value();
+            options.specified.insert("issue");
         } else if (argument == "-c") {
             options.command = value();
             options.runCommand = true;
             options.specified.insert("command");
         } else if (argument == "--rotate") {
             options.rotate = true;
-            options.specified.insert("rotate");
-        } else if (argument == "--no-rotate") {
-            options.rotate = false;
-            options.specified.insert("rotate");
-        } else if (argument == "--rotate=true" || argument == "--rotate=1") {
-            options.rotate = true;
-            options.specified.insert("rotate");
-        } else if (argument == "--rotate=false" || argument == "--rotate=0") {
-            options.rotate = false;
             options.specified.insert("rotate");
         } else if (argument == "--fontsize") {
             options.fontSize = parseInteger(value(), argument, 5, 24);
@@ -453,30 +461,16 @@ Options parseOptions(int argc, char** argv)
                 options.keyboardPaths.clear();
                 options.keyboardAutoDetect = false;
             }
-            if (keyboard == "auto") {
-                options.keyboardAutoDetect = true;
-                options.keyboardPaths.clear();
-            } else if (keyboard == "none") {
+            if (keyboard == "none") {
                 options.keyboardAutoDetect = false;
                 options.keyboardPaths.clear();
             } else {
+                if (keyboard.empty()) {
+                    throw std::runtime_error("--keyboard requires a path or 'none'");
+                }
                 options.keyboardAutoDetect = false;
                 options.keyboardPaths.push_back(keyboard);
             }
-            options.specified.insert("keyboard");
-        } else if (argument == "--grab-keyboard=false") {
-            if (!keyboardSeenAtThisLevel) {
-                keyboardSeenAtThisLevel = true;
-            }
-            options.keyboardAutoDetect = false;
-            options.keyboardPaths.clear();
-            options.specified.insert("keyboard");
-        } else if (argument == "--grab-keyboard=true") {
-            if (!keyboardSeenAtThisLevel) {
-                keyboardSeenAtThisLevel = true;
-            }
-            options.keyboardAutoDetect = true;
-            options.keyboardPaths.clear();
             options.specified.insert("keyboard");
         } else {
             throw std::runtime_error("Unknown option: " + argument);
@@ -509,6 +503,12 @@ int main(int argc, char** argv)
         sigaction(SIGHUP, &action, nullptr);
 
         Options options = parseOptions(argc, argv);
+        if (options.login && !options.user.empty()) {
+            throw std::runtime_error("--login and --user cannot be used together");
+        }
+        if (options.login && options.runCommand) {
+            throw std::runtime_error("--login cannot be combined with -c");
+        }
         std::string displayDevice = findDisplayDevice(options.device);
         if (displayDevice.empty()) {
             std::cerr << "WeAct FS V1 display (USB VID:PID 1a86:fe0c) not found. Not starting console.\n";
@@ -526,7 +526,26 @@ int main(int argc, char** argv)
         lcdOptions.rotate = options.rotate;
         Lcd lcd(serial.fd(), lcdOptions);
         lcd.initialize();
-        lcd.showStartupMessage();
+        std::string issue = options.issue;
+        if (!options.specified.count("issue")) {
+            issue = "Shift+PgUp/PgDn - scroll\nCtrl+Home/End - skip\nCtrl+Shift+End - unlock\n";
+        }
+        std::string renderedIssue;
+        renderedIssue.reserve(issue.size() + 8);
+        for (std::size_t index = 0; index < issue.size(); ++index) {
+            if (issue[index] == '\\' && index + 1 < issue.size() && issue[index + 1] == 'n') {
+                renderedIssue.append("\r\n");
+                ++index;
+            } else if (issue[index] == '\n') {
+                if (index == 0 || issue[index - 1] != '\r') {
+                    renderedIssue.push_back('\r');
+                }
+                renderedIssue.push_back('\n');
+            } else {
+                renderedIssue.push_back(issue[index]);
+            }
+        }
+        lcd.showStartupMessage(renderedIssue);
 
         std::unique_ptr<KeyboardManager> keyboards;
         if (options.keyboardAutoDetect || !options.keyboardPaths.empty()) {
@@ -540,6 +559,7 @@ int main(int argc, char** argv)
         ptyOptions.columns = lcd.columns();
         ptyOptions.rows = lcd.rows();
         ptyOptions.user = options.user;
+        ptyOptions.login = options.login;
         ptyOptions.command = options.command;
         ptyOptions.runCommand = options.runCommand;
         PtySession pty(ptyOptions);

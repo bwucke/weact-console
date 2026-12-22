@@ -55,6 +55,8 @@ private:
     bool captureEnabled_ = true;
     bool capsLock_ = false;
     int displayRows_ = 8;
+    std::size_t permissionDeniedCount_ = 0;
+    std::string firstPermissionDeniedPath_;
 
     void enumerateExisting();
     void addDevice(struct udev_device* device);

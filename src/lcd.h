@@ -32,7 +32,7 @@ public:
     bool initialize();
     int columns() const;
     int rows() const;
-    void showStartupMessage();
+    void showStartupMessage(const std::string& message);
     void feed(const uint8_t* bytes, std::size_t length);
     void feed(const std::vector<uint8_t>& bytes);
     void scroll(int lines);
