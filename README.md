@@ -3,7 +3,7 @@
 A tiny, keyboard-driven Linux terminal for the **WeAct Studio Display FS V1 0.96-inch USB display** and its clones. (USB CDC ACM, VID:PID `1a86:fe0c`). Plug in to start, unplug to end.
 
 - Main purpose: a quick troubleshooting console for headless and kiosk devices (Raspberry Pi, servers etc), especially when network access is broken. Plug in a pocket-sized USB keyboard and the tiny display, then fix the network.
-- Secondary purpose: Your main screen is frozen. Plug in the console and kill whatever caused the lock-up.
+- Secondary purpose: Your desktop session is frozen. Plug in the console and kill whatever caused the lock-up.
 - Other uses: Run persistent diagnostics (sysmon, ping, display measurements), get shell without taking over main screen (e.g. while watching a movie), show-off / hacker cred.
 
 ![WeAct Console running on Linux Mint](screen.jpg)
@@ -28,14 +28,34 @@ Run with whatever options you put in the config file.
 
 # Automatic mode
 
-Run `./install.sh`
+Enable:
+```sh
+sudo /usr/local/share/weact-console/enable-udev.sh
+```
 
-This hooks the console into udev event system, and systemd or sysvinit system.
+Disable:
+```sh
+sudo /usr/local/share/weact-console/disable-udev.sh
+```
+
+This hooks the console into the udev event system, and the system's init system (systemd or SysVinit).
 
 From then on, weact-console starts up as soon as you plug it in, using whatever config you put in `/etc/weact-console` Unplug to stop it. This is what you'll want to install on the headless devices.
 
-By default, the shell is started using the selected account's login shell. When run without privileges, it runs as the invoking user.
+Installing through `./install.sh` enables automatic mode. Run the disable script after install if you want it disabled.
 
+## Installation
+
+On Debian, Ubuntu, Linux Mint and derivatives:
+
+```sh
+git clone https://github.com/bwucke/weact-console.git
+cd weact-console
+sudo apt install build-essential pkg-config libudev-dev libfreetype-dev libpam0g-dev fonts-dejavu-core
+sudo ./install.sh
+```
+
+You can run `make` instead of `./install.sh` to build without installing the files.
 
 ## Keyboard controls
 
@@ -46,20 +66,14 @@ By default, the shell is started using the selected account's login shell. When 
 - Standard character keys, Enter, Backspace, Tab, Escape, Ctrl+A–Z and Alt combinations are forwarded to the PTY.
 - Arrow keys, Home/End, Insert/Delete, PageUp/PageDown and F1–F12 generate common terminal escape sequences.
 
-By default, all detected keyboards are grabbed with `EVIOCGRAB`, including built-in laptop keyboards. While capture is active, key events are directed to the console rather than the desktop session; desktop shortcuts and virtual-console switching shortcuts will not work. `Ctrl+Shift+End` releases the grabs without terminating the shell or command. The normal way to end the session is to unplug the display.
+End the shell session (`exit`, `logout`, `^D`) or unplug the screen to end.
+
+By default, all detected keyboards are grabbed with `EVIOCGRAB`, including built-in laptop keyboards. While capture is active, key events are directed to the console rather than the desktop session; desktop shortcuts and virtual-console switching shortcuts will not work. `Ctrl+Shift+End` releases the grabs, returning the keyboards to whomever had them, without terminating the shell or command. That way you can start whatever one-off monitoring/diagnostic on the display, then resume normal work.
+The normal way to end the session at that point is to unplug the display.
 
 With `--keyboard=none`, no evdev devices are opened or grabbed. This mode does not require root for keyboard handling. This is useful for a display-only command such as the included resource monitor. Without `-c`, an interactive prompt is still started, but the host keyboard remains available to the desktop.
 
 The key map uses Linux evdev key codes and assumes a US physical layout with Polish programmer's layout conventions for AltGr. It does not read the active XKB layout from the graphical session; other layouts may need changes in `src/keyboard.cpp`.
-
-## Build
-
-On Debian, Ubuntu, Linux Mint and derivatives:
-
-```sh
-sudo apt install build-essential pkg-config libudev-dev libfreetype-dev libpam0g-dev fonts-dejavu-core
-make
-```
 
 
 ## Command-line options
@@ -126,7 +140,7 @@ The format is intentionally simple:
 - Everything from `#` to the end of that line is removed, even when the `#` appears inside quotes.
 - Arguments are separated by whitespace. Single and double quotes preserve spaces in a value; backslash escapes the next character, except `\n` is preserved for `--issue` and rendered as a line break.
 - There is no shell expansion, command substitution or `eval`.
-- A config file may itself contain `--config PATH`; nested includes are processed recursively. Circular includes are not detected.
+- A config file may itself contain `--config PATH`; nested includes are processed recursively. Circular includes are not detected and will cause a crash.
 - If a config file cannot be opened, a warning is printed to stderr and parsing continues with other options.
 
 The configuration is parsed at the position of `--config` in the argument list. Later options override earlier ones. This also means an option in the config file can override a command-line option placed before `--config`.
@@ -134,22 +148,42 @@ The configuration is parsed at the position of `--config` in the argument list. 
 Example `/etc/weact-console`:
 
 ```text
-# Display
+# WeAct Console options. One option (or option/value pair) per line.
+# Everything after '#' is a comment. Quote values containing spaces.
+#
+# Authenticate interactively with PAM instead of starting the default shell directly:
+# --login
+# Startup message; \n inserts a line break. Use "" to suppress the message:
+# --issue "WeAct Console\n"
+# Rotate 180 degrees
+# --rotate
+
 --fontsize 10
 --brightness 35
 --scrollback 512
 --fg 00FF00
 --bg 000000
 
-# Leave keyboard capture enabled (the default).
-# To capture a particular keyboard, repeat --keyboard:
+# Capture every detected keyboard by default.
+# To capture only one or more devices, repeat the option:
 # --keyboard /dev/input/by-id/usb-Example-event-kbd
 # --keyboard /dev/input/by-id/another-keyboard-event-kbd
-# To disable capture:
+# To keep all keyboards available to the desktop:
 # --keyboard=none
+
+# Example command for a permanent display-only monitor:
+# -c '/usr/local/share/weact-console/sysmon.sh'
 ```
 
 The installer creates `/etc/weact-console` only when it does not already exist. Reinstalling does not overwrite local configuration; uninstalling preserves it. It installs `/etc/pam.d/weact-console`; adapt this file to the host distribution's PAM policy if needed.
+
+
+## Login
+
+`--login` prompts for a username and password and authenticates through PAM using the `weact-console` service. The default PAM file installed by the project uses Debian/Ubuntu `common-auth`, `common-account` and `common-session` stacks. Other distributions may need a locally adapted `/etc/pam.d/weact-console`.
+
+`--login` requires root and cannot be combined with `--user` or `-c`. Without `--login`, the shell runs as the invoking user unless `--user` selects another account (which requires sufficient privilege to change identity).
+
 
 ## Included resource monitor
 
@@ -205,15 +239,6 @@ sudo ./uninstall.sh
 
 The uninstaller deliberately preserves `/etc/weact-console`.
 
-Automatic udev startup is enabled after installation. To disable or re-enable it, run the installed helper scripts (they must be invoked as root):
-
-```sh
-sudo /usr/local/share/weact-console/disable-udev.sh
-sudo /usr/local/share/weact-console/enable-udev.sh
-```
-
-Disabling autostart does not stop a console that is already running. Reconnect the display after enabling autostart.
-
 ## Project layout
 
 - `src/` — C++ source and header files (`main.cpp`, `lcd.cpp`, `keyboard.cpp`, `pty.cpp` and their headers).
@@ -240,9 +265,3 @@ Bartosz Wucke
 
 Project mostly vibe coded with ChatGPT.
 
-
-## Login
-
-`--login` prompts for a username and password and authenticates through PAM using the `weact-console` service. The default PAM file installed by the project uses Debian/Ubuntu `common-auth`, `common-account` and `common-session` stacks. Other distributions may need a locally adapted `/etc/pam.d/weact-console`.
-
-`--login` requires root and cannot be combined with `--user` or `-c`. Without `--login`, the shell runs as the invoking user unless `--user` selects another account (which requires sufficient privilege to change identity).
