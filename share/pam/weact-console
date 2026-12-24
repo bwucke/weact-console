@@ -1,0 +1,5 @@
+# PAM policy for WeAct Console interactive logins.
+# Debian/Ubuntu defaults; adapt this file for other distributions if needed.
+@include common-auth
+@include common-account
+@include common-session
